@@ -2133,5 +2133,22 @@ if("serviceWorker" in navigator){
 }
 
 </script>
+<script src="nube-envio.js"></script>
+<script>
+// Envío automático a la nube: cada rondín finalizado y pendiente se deposita solo cuando hay señal
+NUBE_ENVIO.programar(async function () {
+  var todos = await dbGetAllRondines(), pend = todos.filter(function (r) { return r.fin && !r.exportado; });
+  if (!pend.length) { NUBE_ENVIO.estado('Todo enviado a la nube'); return; }
+  var n = 0, sf = 0;
+  for (var i = 0; i < pend.length; i++) {
+    var r = pend[i], pl = r;
+    if (JSON.stringify(r).length > NUBE_ENVIO.MAX) { pl = NUBE_ENVIO.sinFotos(r); sf++; }
+    NUBE_ENVIO.estado('Enviando ' + (i + 1) + ' de ' + pend.length);
+    await NUBE_ENVIO.enviar('rondines', pl); r.exportado = true; r.tsExportado = Date.now(); await dbSaveRondin(r); n++;
+  }
+  if (typeof renderHistorial === 'function') renderHistorial();
+  NUBE_ENVIO.estado('Enviado a la nube (' + n + ')' + (sf ? ' · ' + sf + ' sin fotos por peso: use Exportar' : ''), sf);
+});
+</script>
 </body>
 </html>
