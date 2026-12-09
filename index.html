@@ -2138,13 +2138,18 @@ if("serviceWorker" in navigator){
 // Envío automático a la nube: cada rondín finalizado y pendiente se deposita solo cuando hay señal
 NUBE_ENVIO.programar(async function () {
   var todos = await dbGetAllRondines(), pend = todos.filter(function (r) { return r.fin && (function (r) { return !r.enNube && !(r.exportado && Date.now() - (r.tsExportado || 0) > 2592e5); })(r); });
+  // los que antes se mandaron sin fotos por pesar mucho se vuelven a mandar con las fotos reducidas
+  var rep = todos.filter(function (r) { return r.fin && r.enNube && !r.fotosOk && JSON.stringify(r).length > NUBE_ENVIO.MAX; });
+  pend = pend.concat(rep);
   if (!pend.length) { NUBE_ENVIO.estado('Todo enviado a la nube'); return; }
   var n = 0, sf = 0;
   for (var i = 0; i < pend.length; i++) {
-    var r = pend[i], pl = r;
-    if (JSON.stringify(r).length > NUBE_ENVIO.MAX) { pl = NUBE_ENVIO.sinFotos(r); sf++; }
+    var r = pend[i], pl = r, conF = true;
+    NUBE_ENVIO.estado('Enviando ' + (i + 1) + ' de ' + pend.length + ' (reduciendo fotos)');
+    if (JSON.stringify(r).length > NUBE_ENVIO.MAX / 3) pl = await NUBE_ENVIO.reducir(r);
+    if (JSON.stringify(pl).length > NUBE_ENVIO.MAX) { pl = NUBE_ENVIO.sinFotos(r); sf++; conF = false; }
     NUBE_ENVIO.estado('Enviando ' + (i + 1) + ' de ' + pend.length);
-    await NUBE_ENVIO.enviar('rondines', pl); r.enNube = true; r.exportado = true; r.tsExportado = Date.now(); await dbSaveRondin(r); n++;
+    await NUBE_ENVIO.enviar('rondines', pl); r.enNube = true; r.exportado = true; r.tsExportado = Date.now(); if (conF) r.fotosOk = true; await dbSaveRondin(r); n++;
   }
   if (typeof renderHistorial === 'function') renderHistorial();
   NUBE_ENVIO.estado('Enviado a la nube (' + n + ')' + (sf ? ' · ' + sf + ' sin fotos por peso: use Exportar' : ''), sf);
